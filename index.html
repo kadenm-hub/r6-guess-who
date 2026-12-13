@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>R6 Siege: Guess Who? | Tactical Multiplayer</title>
+  <link rel="stylesheet" href="./style.css" />
+  <!-- PeerJS for Serverless WebRTC Multiplayer on GitHub Pages -->
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- TOP HEADER -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-badge">6</span>
+        <div>
+          <h1>SIEGE // GUESS WHO</h1>
+          <p class="subtitle">TACTICAL OPERATOR DEDUCTION</p>
+        </div>
+      </div>
+
+      <div class="status-bar" id="statusBar">
+        <span class="status-dot" id="connDot"></span>
+        <span id="connStatus">OFFLINE // LOBBY</span>
+        <span class="room-pill hidden" id="roomPill" title="Click to copy Room ID">
+          ROOM: <strong id="displayRoomId">----</strong>
+        </span>
+      </div>
+    </header>
+
+    <!-- LOBBY VIEW -->
+    <main id="lobbyView" class="lobby-container">
+      <div class="lobby-card">
+        <h2>DEPLOY TO MATCH</h2>
+        <p class="lobby-desc">
+          Peer-to-peer tactical deduction. Zero servers required—connect directly with a friend via Room ID.
+        </p>
+
+        <div class="lobby-grid">
+          <!-- Host Room -->
+          <div class="lobby-box">
+            <h3>1. HOST OPERATION</h3>
+            <p>Generate a room code and share it with your opponent.</p>
+            <button id="createRoomBtn" class="btn btn-primary">CREATE ROOM</button>
+            <div id="hostWaitBox" class="wait-box hidden">
+              <p>SHARE THIS CODE:</p>
+              <div class="code-display" id="hostCodeDisplay">------</div>
+              <button id="copyCodeBtn" class="btn btn-sm btn-secondary">COPY CODE</button>
+              <p class="pulse-text">Waiting for opponent to breach...</p>
+            </div>
+          </div>
+
+          <!-- Join Room -->
+          <div class="lobby-box">
+            <h3>2. JOIN OPERATION</h3>
+            <p>Enter the 5-character code from the match host.</p>
+            <div class="join-input-group">
+              <input
+                type="text"
+                id="joinCodeInput"
+                maxlength="6"
+                placeholder="E.G. R6X9A"
+                autocomplete="off"
+              />
+              <button id="joinRoomBtn" class="btn btn-primary">JOIN</button>
+            </div>
+            <p id="joinError" class="error-text"></p>
+          </div>
+        </div>
+
+        <div class="divider"><span>OR</span></div>
+
+        <!-- Local / Solo Fallback -->
+        <div class="solo-box">
+          <button id="soloModeBtn" class="btn btn-secondary">
+            LOCAL / SOLO PRACTICE MODE (VS TACTICAL AI)
+          </button>
+          <span class="hint-text">Works offline or if WebRTC is blocked by a firewall.</span>
+        </div>
+      </div>
+    </main>
+
+    <!-- GAME VIEW -->
+    <main id="gameView" class="game-layout hidden">
+      <!-- LEFT / MAIN BOARD -->
+      <section class="board-section">
+        <!-- Phase & Turn Banner -->
+        <div class="game-banner" id="gameBanner">
+          <div class="banner-left">
+            <span class="phase-tag" id="phaseTag">SETUP PHASE</span>
+            <h2 id="bannerTitle">SELECT YOUR SECRET OPERATOR</h2>
+          </div>
+          <div class="banner-actions" id="setupActions">
+            <button id="randomSecretBtn" class="btn btn-secondary btn-sm">🎲 RANDOMIZE</button>
+            <button id="lockSecretBtn" class="btn btn-primary btn-sm" disabled>LOCK IN OPERATOR</button>
+          </div>
+          <div class="banner-actions hidden" id="playActions">
+            <button id="finalGuessBtn" class="btn btn-danger btn-sm">🎯 MAKE FINAL GUESS</button>
+            <button id="endTurnBtn" class="btn btn-primary btn-sm">END TURN ➔</button>
+          </div>
+        </div>
+
+        <!-- Filter / Helper Bar -->
+        <div class="filter-bar">
+          <span>QUICK FILTER HIGHLIGHT:</span>
+          <button class="chip filter-chip" data-filter="all">ALL (24)</button>
+          <button class="chip filter-chip" data-filter="Attacker">ATTACKERS</button>
+          <button class="chip filter-chip" data-filter="Defender">DEFENDERS</button>
+          <button class="chip filter-chip" data-filter="speed-3">3-SPEED</button>
+          <button class="chip filter-chip" data-filter="speed-1">1-SPEED</button>
+          <span class="board-tip">Click card to eliminate • Right-click or ⓘ to inspect intel</span>
+        </div>
+
+        <!-- 24-Operator Grid -->
+        <div id="operatorGrid" class="operator-grid"></div>
+      </section>
+
+      <!-- RIGHT SIDEBAR: SECRET OP + COMMS -->
+      <aside class="sidebar">
+        <!-- Your Secret Operator Card -->
+        <div class="panel secret-panel">
+          <div class="panel-header">
+            <span>YOUR SECRET OPERATOR</span>
+            <span id="opponentReadyBadge" class="badge badge-wait">OPPONENT: PICKING</span>
+          </div>
+          <div id="secretOpDisplay" class="secret-op-box">
+            <div class="empty-secret">Select an operator on the grid</div>
+          </div>
+        </div>
+
+        <!-- Comms & Quick-Ask Prompts -->
+        <div class="panel comms-panel">
+          <div class="panel-header">
+            <span>TACTICAL COMMS</span>
+            <span id="remainingCount">24 ACTIVE</span>
+          </div>
+
+          <div id="chatLog" class="chat-log"></div>
+
+          <!-- Yes/No Quick Reply Buttons (Visible when opponent asks a question) -->
+          <div id="quickReplyBar" class="quick-reply-bar hidden">
+            <span>QUICK ANSWER:</span>
+            <button class="btn btn-yes btn-xs" data-reply="YES ✅">YES</button>
+            <button class="btn btn-no btn-xs" data-reply="NO ❌">NO</button>
+          </div>
+
+          <!-- 1-Click Question Prompts -->
+          <div class="prompt-chips">
+            <button class="chip ask-chip" data-q="Is your operator an Attacker?">Attacker?</button>
+            <button class="chip ask-chip" data-q="Is your operator Female?">Female?</button>
+            <button class="chip ask-chip" data-q="Are they 3-Speed?">3-Speed?</button>
+            <button class="chip ask-chip" data-q="Are they 1-Speed (Heavy Armor)?">1-Speed?</button>
+            <button class="chip ask-chip" data-q="Do they wear a Helmet or Mask?">Helmet/Mask?</button>
+            <button class="chip ask-chip" data-q="Is their gadget Intel or Trap based?">Intel/Trap?</button>
+            <button class="chip ask-chip" data-q="Are they from North America (USA/Canada)?">NA Origin?</button>
+            <button class="chip ask-chip" data-q="Are they from Europe?">European?</button>
+          </div>
+
+          <form id="chatForm" class="chat-form">
+            <input
+              type="text"
+              id="chatInput"
+              placeholder="Ask a Yes/No question..."
+              autocomplete="off"
+            />
+            <button type="submit" class="btn btn-primary btn-sm">SEND</button>
+          </form>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- OPERATOR INTEL MODAL / POPOVER -->
+  <div id="intelModal" class="modal hidden">
+    <div class="modal-card intel-card">
+      <button class="modal-close" id="closeIntelBtn">&times;</button>
+      <div id="intelContent"></div>
+    </div>
+  </div>
+
+  <!-- ENDGAME / REMATCH MODAL -->
+  <div id="endModal" class="modal hidden">
+    <div class="modal-card end-card">
+      <div id="endResultBadge" class="result-banner">VICTORY</div>
+      <h2 id="endTitle">TARGET IDENTIFIED</h2>
+      <p id="endSubtitle">You correctly deduced the enemy operator.</p>
+
+      <div class="reveal-grid" id="revealGrid"></div>
+
+      <div class="end-actions">
+        <button id="rematchBtn" class="btn btn-primary">PLAY AGAIN (NEW ROSTER)</button>
+        <button id="backLobbyBtn" class="btn btn-secondary">EXIT TO LOBBY</button>
+      </div>
+      <p id="rematchStatus" class="pulse-text hidden">Waiting for opponent to accept rematch...</p>
+    </div>
+  </div>
+
+  <script src="./operators.js"></script>
+  <script src="./game.js"></script>
+</body>
+</html>
